@@ -10,6 +10,7 @@ on:
     paths:
       - '.github/workflows/tpex.yml'
       - 'tools/tpex-cache.mjs'
+      - 'tools/verify.test.mjs'
 
 permissions:
   contents: write
@@ -29,8 +30,10 @@ jobs:
           set -euo pipefail
           git init -q source
           git -C source fetch --quiet --no-tags --depth=1 https://github.com/tingchu0610/money-tpex.git "$GITHUB_SHA"
-          git -C source show "$GITHUB_SHA:tools/tpex-cache.mjs" > verify.mjs
-          node verify.mjs
+          git -C source show "$GITHUB_SHA:tools/tpex-cache.mjs" > tpex-cache.mjs
+          git -C source show "$GITHUB_SHA:tools/verify.test.mjs" > verify.test.mjs
+          node --test verify.test.mjs
+          node tpex-cache.mjs
       - name: Publish only the verified snapshot to a separate data branch
         env:
           GH_TOKEN: ${{ github.token }}
