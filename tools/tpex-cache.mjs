@@ -61,24 +61,26 @@ export function verify(json,csv,now=Date.now()) {
     count:json.length,digest,quotes};
 }
 const exec=promisify(execFile);
-async function get(url,index) {
+// A successful HTTP status does not guarantee that the whole body arrived.
+export async function get(url,index,run=exec,request=fetch,pause=delay) {
   const kind=index?'CSV':'OpenAPI',accept=index?'text/csv, */*':'application/json';
-  for (const [attempt,wait] of [0,2500,8000].entries()) {
-    if (wait) await delay(wait);
+  for (const [attempt,wait] of [0,2500,8000,15000].entries()) {
+    if (wait) await pause(wait);
+    const seconds=[25,30,40,45][attempt];
     const via=attempt===1?'fetch':'curl';
     let status=0;
     try {
       let text;
       if (via==='curl') {
         // Use the runner's HTTPS client without user config, redirects or credentials.
-        const {stdout}=await exec('curl',['--disable','--ipv4','--http1.1','--proto','=https',
-          '--silent','--show-error','--connect-timeout','8','--max-time','20',
+        const {stdout}=await run('curl',['--disable','--ipv4','--http1.1','--proto','=https',
+          '--silent','--show-error','--connect-timeout','15','--max-time',String(seconds),
           '--header','Accept: '+accept,'--write-out','%{http_code}',url],
-          {encoding:'utf8',maxBuffer:4_000_000,timeout:22000});
+          {encoding:'utf8',maxBuffer:4_000_000,timeout:seconds*1000+2000});
         status=Number(stdout.slice(-3));
         text=stdout.slice(0,-3);
       } else {
-        const r=await fetch(url,{headers:{Accept:accept},redirect:'error',signal:AbortSignal.timeout(20_000)});
+        const r=await request(url,{headers:{Accept:accept},redirect:'error',signal:AbortSignal.timeout(seconds*1000)});
         status=r.status;
         text=await r.text();
       }
@@ -87,9 +89,9 @@ async function get(url,index) {
       console.log(kind,via,'HTTP 200',text.length,'characters');
       return text;
     } catch(e) {
-      const cause=status?'HTTP '+status:String(e.cause?.code||e.code||e.name);
+      const cause=status&&status!==200?'HTTP '+status:String(e.cause?.code||e.code||e.name);
       console.warn(kind,via,'attempt',attempt+1,cause);
-      if (status && status<500 && status!==408)break;
+      if (status && status!==200 && status<500 && status!==408)break;
     }
   }
   throw Error(kind+' unavailable');

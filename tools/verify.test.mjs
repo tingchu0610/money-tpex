@@ -1,7 +1,20 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {verify} from './tpex-cache.mjs';
+import {verify,get} from './tpex-cache.mjs';
+test('retry when the response stalls after HTTP 200, stop for access or rate limits',async()=>{
+  let calls=0;
+  const curl=async()=>{if(++calls===1)throw new Error('timeout');return {stdout:'complete200'}};
+  const stalled=async()=>({status:200,text:async()=>{throw new DOMException('timeout','TimeoutError')}});
+  const pause=async()=>{};
+  assert.equal(await get('https://test.invalid/',0,curl,stalled,pause),'complete');
+  assert.equal(calls,2);
+  for(const status of [401,403,429]){
+    let seen=0;
+    await assert.rejects(get('https://test.invalid/',1,async()=>{seen++;return {stdout:String(status)}},stalled,pause));
+    assert.equal(seen,1);
+  }
+});
 const day='2026-12-17',now=Date.parse(day+'T07:30:00Z');
 const header='資料日期,代號,名稱,收盤,漲跌,開盤,最高,最低,成交股數,成交金額,成交筆數,最後買價,最後賣價,發行股數,次日漲停價,次日跌停價';
 function data(date='1151217') {
