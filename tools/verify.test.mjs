@@ -43,3 +43,14 @@ test('producer requires full, matching official CSV + JSON data, current market 
   assert.throws(()=>verify(json.map(r=>({...r,Open:'n/a'})),csv,now));
   assert.throws(()=>verify(json.map(r=>({...r,SecuritiesCompanyCode:'6488'})),csv,now));
 });
+test('recover only the last expected session overnight and over weekends, preserving its date',()=>{
+  const wed=data('1151216'),fri=data('1151218');
+  const at=(rows,time)=>verify(rows.json,rows.csv,Date.parse(time+'+08:00'))?.day;
+  assert.equal(at(wed,'2026-12-17T00:37:00'),'2026-12-16');
+  assert.equal(at(wed,'2026-12-17T13:59:59'),'2026-12-16');
+  assert.equal(at(wed,'2026-12-17T14:00:00'),undefined);
+  for(const t of ['2026-12-19T08:37:00','2026-12-20T16:00:00','2026-12-21T12:37:00'])
+    assert.equal(at(fri,t),'2026-12-18');
+  assert.equal(at(fri,'2026-12-21T14:01:00'),undefined);
+  assert.throws(()=>at(fri,'2026-12-17T23:59:00'));
+});

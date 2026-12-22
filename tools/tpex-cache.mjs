@@ -54,7 +54,12 @@ export function verify(json,csv,now=Date.now()) {
   assert.deepEqual(compact(csvRows(csv)),{day,quotes},'TPEx daily feeds disagree');
   const here=new Date(now+8*3600_000).toISOString();
   assert(day<=here.slice(0,10),'Future date');
-  if(day!==here.slice(0,10)||here.slice(11,16)<'14:00')return null;
+  // Before publication, the previous weekday is still the expected session.
+  // Never re-label a prior day's data with the time of the retry.
+  const target=new Date(here.slice(0,10)+'T12:00:00Z');
+  if(here.slice(11,16)<'14:00')target.setUTCDate(target.getUTCDate()-1);
+  while([0,6].includes(target.getUTCDay()))target.setUTCDate(target.getUTCDate()-1);
+  if(day!==target.toISOString().slice(0,10))return null;
   const digest=createHash('sha256').update(JSON.stringify(quotes)).digest('hex');
   return {v:1,market:'TWO',day,source:'TPEx',dataset:'https://data.gov.tw/dataset/11371',
     license:'https://data.gov.tw/license',credit:day.slice(0,4)+' 年證券櫃檯買賣中心上櫃股票收盤行情，依政府資料開放授權條款第 1 版利用。僅保留代號、名稱、開盤及收盤價，未成交以 0 表示。',
