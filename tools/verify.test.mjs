@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {verify,get} from './tpex-cache.mjs';
-test('retry when the response stalls after HTTP 200, stop for access or rate limits',async()=>{
+test('retry when the response stalls after HTTP 200, stop for access or rate limits',async t=>{
+  t.mock.method(console,'warn',()=>{});
+  t.mock.method(console,'log',()=>{});
   let calls=0;
   const curl=async()=>{if(++calls===1)throw new Error('timeout');return {stdout:'complete200'}};
   const stalled=async()=>({status:200,text:async()=>{throw new DOMException('timeout','TimeoutError')}});

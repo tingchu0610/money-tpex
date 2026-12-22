@@ -98,7 +98,7 @@ export async function get(url,index,run=exec,request=fetch,pause=delay) {
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
-    const [raw,csv]=await Promise.all(feeds.map(get));
+    const [raw,csv]=await Promise.all(feeds.map((url,index)=>get(url,index)));
     const result=verify(JSON.parse(raw),csv);
     if (result) {
       await writeFile('tpex.json',JSON.stringify(result)+'\n',{flag:'wx'});
