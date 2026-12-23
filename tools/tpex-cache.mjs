@@ -101,16 +101,40 @@ export async function get(url,index,run=exec,request=fetch,pause=delay) {
   }
   throw Error(kind+' unavailable');
 }
+// GitHub may delay or drop scheduled runs, and the two feeds change a few minutes apart.
+// One run after the close keeps checking until both show today's session, so a single
+// trigger is enough. From 17:00, matching feeds that still show an earlier day mean a holiday.
+export async function collect(read,{now=Date.now,pause=delay,wait=600_000,limit=9_000_000}={}) {
+  const start=now();
+  for (;;) {
+    let failure=null;
+    try {
+      const [raw,csv]=await read();
+      const result=verify(JSON.parse(raw),csv,now());
+      if (result) return result;
+      console.log('No matching close for today yet. Retaining the last verified date.');
+    } catch(e) {
+      failure=Error('TPEx cache validation failed: '+String(e.message).slice(0,120));
+      console.warn(failure.message);
+    }
+    const here=new Date(now()+8*3600_000),clock=here.toISOString().slice(11,16);
+    const open=![0,6].includes(here.getUTCDay()) && clock>='14:00' && (clock<'17:00' || failure);
+    if (!open || now()-start+wait>limit) {
+      if (failure) throw failure;
+      return null;
+    }
+    await pause(wait);
+  }
+}
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
-    const [raw,csv]=await Promise.all(feeds.map((url,index)=>get(url,index)));
-    const result=verify(JSON.parse(raw),csv);
+    const result=await collect(()=>Promise.all(feeds.map((url,index)=>get(url,index))));
     if (result) {
       await writeFile('tpex.json',JSON.stringify(result)+'\n',{flag:'wx'});
       console.log('Verified TPEx',result.day,result.count,result.digest);
-    } else console.log('No matching close for today yet. Retaining the last verified date.');
+    }
   } catch(e) {
-    console.error('TPEx cache validation failed:',String(e.message).slice(0,120));
+    console.error(e.message);
     process.exitCode=1;
   }
 }

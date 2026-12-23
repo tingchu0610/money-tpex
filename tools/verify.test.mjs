@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {verify,get} from './tpex-cache.mjs';
+import {verify,get,collect} from './tpex-cache.mjs';
 test('retry when the response stalls after HTTP 200, stop for access or rate limits',async t=>{
   t.mock.method(console,'warn',()=>{});
   t.mock.method(console,'log',()=>{});
@@ -53,4 +53,27 @@ test('recover only the last expected session overnight and over weekends, preser
     assert.equal(at(fri,t),'2026-12-18');
   assert.equal(at(fri,'2026-12-21T14:01:00'),undefined);
   assert.throws(()=>at(fri,'2026-12-17T23:59:00'));
+});
+test('one run after the close waits until both feeds show the session',async t=>{
+  t.mock.method(console,'warn',()=>{});
+  t.mock.method(console,'log',()=>{});
+  const old=data('1151216'),today=data(),text=(j,c)=>[JSON.stringify(j.json),c.csv];
+  const run=async(start,steps)=>{
+    let ms=Date.parse(start+'+08:00'),reads=0,waits=0;
+    const read=async()=>{const s=steps[Math.min(reads++,steps.length-1)];if(s instanceof Error)throw s;return s};
+    const out=await collect(read,{now:()=>ms,pause:async w=>{waits++;ms+=w}}).catch(e=>e);
+    return {day:out?.day,failed:out instanceof Error,reads,waits};
+  };
+  // 14:26: JSON already shows today, CSV still shows yesterday. Then CSV catches up.
+  assert.deepEqual(await run('2026-12-17T14:26:00',[text(today,old),text(old,old),new Error('OpenAPI unavailable'),text(today,today)]),
+    {day,failed:false,reads:4,waits:3});
+  // A holiday: matching feeds with an earlier day. Stop waiting at 17:00 without an error.
+  assert.deepEqual(await run('2026-12-17T16:45:00',[text(old,old)]),{day:undefined,failed:false,reads:3,waits:2});
+  assert.deepEqual(await run('2026-12-17T18:37:00',[text(old,old)]),{day:undefined,failed:false,reads:1,waits:0});
+  // Feeds that never agree end as a visible failure within the limit and publish nothing.
+  const stuck=await run('2026-12-17T14:07:00',[text(today,old)]);
+  assert.equal(stuck.failed,true);assert.equal(stuck.day,undefined);assert.ok(stuck.waits<=15);
+  // Overnight and before the close there is nothing to wait for.
+  assert.deepEqual(await run('2026-12-17T08:37:00',[text(old,old)]),{day:'2026-12-16',failed:false,reads:1,waits:0});
+  assert.deepEqual(await run('2026-12-17T08:37:00',[text(today,old)]),{day:undefined,failed:true,reads:1,waits:0});
 });

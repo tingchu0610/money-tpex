@@ -25,7 +25,8 @@ jobs:
   cache:
     if: github.repository == 'tingchu0610/money-tpex' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    # The step waits for both feeds to agree (up to 150 minutes), see tools/tpex-cache.mjs.
+    timeout-minutes: 170
     steps:
       - name: Validate both public feeds on the trusted main commit
         shell: bash
