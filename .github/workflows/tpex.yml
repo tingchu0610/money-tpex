@@ -15,8 +15,7 @@ on:
       - 'tools/tpex-cache.mjs'
       - 'tools/verify.test.mjs'
 
-permissions:
-  contents: write
+permissions: {}
 concurrency:
   group: tpex-daily
   cancel-in-progress: false
@@ -27,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     # The step waits for both feeds to agree (up to 150 minutes), see tools/tpex-cache.mjs.
     timeout-minutes: 170
+    permissions:
+      contents: write
     steps:
       - name: Validate both public feeds on the trusted main commit
         shell: bash
@@ -67,3 +68,19 @@ jobs:
           printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$GH_TOKEN"' > "$RUNNER_TEMP/push-credential"
           chmod 700 "$RUNNER_TEMP/push-credential"
           GIT_ASKPASS="$RUNNER_TEMP/push-credential" git -c credential.username=x-access-token -c http.followRedirects=false push origin HEAD:refs/heads/market-tpex
+
+  # GitHub switches off the schedule of a public repository after 60 days without activity, and it does not say whether
+  # pushes to the data branch count. Switching the workflow on again starts those 60 days anew. Two runs a day are enough.
+  keep:
+    if: >-
+      github.repository == 'tingchu0610/money-tpex' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || github.event.schedule == '37 0,4 * * 1-6')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the schedule switched on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/tpex.yml/enable"
